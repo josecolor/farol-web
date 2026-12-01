@@ -739,14 +739,48 @@ function filtrar(cat, btn) {
     const titulo = document.getElementById('secTitulo');
     if (titulo) titulo.textContent = `${iconos[cat]||'📰'} ${labels[cat]||cat}`;
 
-    if (cat === 'todas') {
-        renderHero(todasLasNoticias.slice(0, 2));
-        renderGrid(todasLasNoticias.slice(2));
-    } else {
-        const filtradas = todasLasNoticias.filter(n => n.seccion === cat);
-        renderHero(filtradas.slice(0, 2));
-        renderGrid(filtradas.slice(2));
+    const normSec = (s = '') => String(s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  const ordenSecciones = ['Nacionales', 'Economía', 'Espectáculos', 'Deportes', 'Internacionales', 'Tecnología'];
+
+  const ordenarPorSeccion = (lista) => {
+    const porCat = new Map();
+    for (const sec of ordenSecciones) porCat.set(normSec(sec), []);
+    const otras = [];
+    for (const item of lista) {
+      const k = normSec(item.seccion || item.categoria || '');
+      if (porCat.has(k)) porCat.get(k).push(item);
+      else otras.push(item);
     }
+    const resultado = [];
+    let agregado = true;
+    while (agregado) {
+      agregado = false;
+      for (const sec of ordenSecciones) {
+        const bucket = porCat.get(normSec(sec));
+        if (bucket && bucket.length) {
+          resultado.push(bucket.shift());
+          agregado = true;
+        }
+      }
+    }
+    return resultado.concat(otras);
+  };
+
+  if (cat === 'todas') {
+    const ordenadas = ordenarPorSeccion([...todasLasNoticias]);
+    renderHero(ordenadas.slice(0, 2));
+    renderGrid(ordenadas.slice(2));
+  } else {
+    const objetivoNorm = normSec(cat);
+    const filtradas = todasLasNoticias.filter(n => normSec(n.seccion || n.categoria || '') === objetivoNorm);
+    renderHero(filtradas.slice(0, 2));
+    renderGrid(filtradas.slice(2));
+  }
 }
 
 // ── CARGA NOTICIAS ────────────────────────────────────
