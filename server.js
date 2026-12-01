@@ -590,6 +590,27 @@ async function publicarEnTwitter(titulo, slug, descripcion) {
     } catch(err) { console.warn(`🐦 Twitter: ${err.message}`); return false; }
 }
 
+async function publicarEnInstagram(titulo, slug, urlImagen, descripcion) {
+  const igId = process.env.IG_USER_ID || process.env.INSTAGRAM_USER_ID;
+  const igToken = process.env.IG_ACCESS_TOKEN || process.env.FB_PAGE_TOKEN;
+  if (!igId || !igToken || !urlImagen || !/^https?:\/\//i.test(urlImagen)) return false;
+  try {
+    const urlNoticia = `${BASE_URL}/noticia/${slug}`;
+    const caption = `🚨 ${titulo}\n\n${(descripcion || "").slice(0, 320)}\n\nLee más: ${urlNoticia}\n\n#ElFarolAlDía #SantoDomingoEste #RD`.slice(0, 2200);
+    const cForm = new URLSearchParams({ image_url: urlImagen, caption, access_token: igToken });
+    const cRes = await fetch(`https://graph.facebook.com/v18.0/${igId}/media`, { method: "POST", body: cForm, signal: AbortSignal.timeout(15000) });
+    const cData = await cRes.json();
+    if (!cData.id) return false;
+    const pForm = new URLSearchParams({ creation_id: cData.id, access_token: igToken });
+    const pRes = await fetch(`https://graph.facebook.com/v18.0/${igId}/media_publish`, { method: "POST", body: pForm, signal: AbortSignal.timeout(15000) });
+    const pData = await pRes.json();
+    return !!pData.id;
+  } catch (err) {
+    console.warn("📸 Instagram:", err.message);
+    return false;
+  }
+}
+
 async function publicarEnRedes(titulo, slug, imagen, descripcion, seccion, contenido) {
     const primerParr  = (contenido||'').split(/\n\n+/).find(p=>p.trim().length>40)||'';
     const audioNombre = await generarAudioNoticia(titulo, primerParr.substring(0,400)).catch(()=>null);
@@ -1279,7 +1300,17 @@ async function generarNoticia(categoria, comunicadoExterno = null, reintento = 1
         dbg(`   🔐 Ledger: ${ledger.hashCorto(cert.hash)}`);
 
         // ── Video corto (clip flash de la fuente): FFmpeg local → degradado + sin metadatos → se publica junto a la noticia ──
-        const videoRes = await procesarVideoDeNoticia(slFin, titulo, opts);
+        async function buscarVideoCandidato(fuenteTexto) {
+  const m = String(fuenteTexto || "").match(/https?:\/\/[^\s"'<>]+\.(?:mp4|webm)(?:\?[^\s"'<>]*)?/i);
+  if (m) return m[0];
+  return null;
+}
+const _optsVideo = { ...(opts || {}) };
+if (!_optsVideo.videoNombre && !_optsVideo.videoUrl) {
+  const _vidUrl = await buscarVideoCandidato((typeof enlaceFuente !== "undefined" ? enlaceFuente : "") + "\n" + (typeof comunicadoExterno !== "undefined" ? comunicadoExterno : ""));
+  if (_vidUrl) { _optsVideo.videoUrl = _vidUrl; _optsVideo.videoFuente = "fuente-auto"; }
+}
+const videoRes = await procesarVideoDeNoticia(slFin, titulo, _optsVideo);
 
         const durTotal = Math.round((Date.now()-inicio)/1000);
 
